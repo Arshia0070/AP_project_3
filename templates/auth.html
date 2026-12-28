@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block body %}
+<main class="auth">
+<form method="post">{{logo()}}{{csrf()}}
+<h1>{{'Create your account' if register else 'Welcome back'}}</h1>
+<p>{{'You’ll get a four-digit ID to sign in.' if register else 'Sign in to your workspace.'}}</p>
+{% if register %}
+<div class="pair"><label>First name<input name="first" required maxlength="35"></label><label>Last name<input name="last" required maxlength="35"></label></div>
+<label>Email<input name="email" type="email" required></label>
+<label>Department<input name="department" required maxlength="40" placeholder="Design"></label>
+{% else %}<label>User ID<input required name="username" inputmode="numeric" pattern="[0-9]{4}" placeholder="Four-digit ID"></label>{% endif %}
+<label>Password<input type="password" name="password" required maxlength="256"></label>
+<button class="primary">{{'Create account' if register else 'Sign in'}} {{icon('arrow-right')}}</button>
+<p>{{'Already registered?' if register else 'New to Relay?'}} <a href="{{'/login' if register else '/register'}}">{{'Sign in' if register else 'Create an account'}}</a></p>
+</form>
+<div class="art"><img src="/static/1.svg" alt=""></div>
+</main>
+{% endblock %}

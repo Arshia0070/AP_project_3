@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+{% set manager = p and g.access.manager %}
+{% set heading = 'My tasks' if view=='mine' else 'Activity' if view=='history' else p.name if p else 'Projects' %}
+{% block title %}{{heading}} · Relay{% endblock %}
+{% macro close() %}<button type="button" class="close" aria-label="Close" onclick="this.closest('dialog').close()">{{icon('x')}}</button>{% endmacro %}
+{% macro project_form(record=None) %}
+<dialog id="{{'settings' if record else 'create'}}"><form method="post" action="{{'/board/%s/project'%record.id if record else '/project'}}">
+{{csrf()}}{{close()}}<h2>{{'Project settings' if record else 'New project'}}</h2>
+<label>Project name<input name="name" required maxlength="90" value="{{record.name if record}}" placeholder="Website redesign"></label>
+{% if g.user.admin %}<label>Leader ID<input required name="leader" value="{{record.leader if record else uid}}" pattern="[0-9]{4}"></label>
+{% else %}<p>You’re the project leader.</p>{% endif %}
+<label>Member IDs<input name="members" placeholder="1234, 5678" value="{{people.keys()|join(', ') if record}}"></label>
+<small>Separate four-digit IDs with commas. The leader is included automatically.</small>
+{% if record %}{% for u in people.values() %}<div class="person">{{avatar(u)}} {{u.first}} {{u.last}} · {{u.id}} <small>{{u.department}}{{' · Lead' if u.id==record.leader}}</small></div>{% endfor %}{% endif %}
+<footer>{% if record %}<button class="danger" name="delete" value="1" formnovalidate onclick="return confirm('Delete this project and all its tasks?')">Delete project</button>{% endif %}
+<button type="button" class="outline" onclick="this.closest('dialog').close()">Cancel</button><button class="primary">{{'Save' if record else 'Create project'}}</button></footer>
+</form></dialog>
+{% endmacro %}
+{% macro task_form(t=None) %}
+{% set editable = not t or g.access.edits(t) %}
+{% set selected = assigned[t.id]|map(attribute='id')|list if t else [] %}
+<dialog id="task{{t.id if t}}"><form method="post" action="/board/{{p.id}}/task{{'/%s'%t.id if t}}">
+{{csrf()}}{{close()}}<h2>{{'Task #%s'%t.id if t else 'New task'}}</h2>
+{% if t %}<small>Created {{t.created}} UTC · {{t.department or 'All departments'}}</small>{% endif %}
+<fieldset {{'disabled' if not editable}}>
+<label>Task name<input name="name" maxlength="90" required value="{{t.name if t}}" placeholder="What needs doing?"></label>
+<label>Description<textarea name="description" rows="3" maxlength="3000">{{t.description if t}}</textarea></label>
+<div class="pair"><label>Status<select name="status">{% for s in stages %}<option {{'selected' if t and t.status==s}}>{{s}}</option>{% endfor %}</select></label>
+<label>Priority<select name="priority">{% for level in priorities %}<option value="{{loop.index}}" {{'selected' if loop.index==(t.priority if t else 2)}}>{{level}}</option>{% endfor %}</select></label></div>
+<div class="pair"><label>Deadline (UTC)<input type="datetime-local" name="deadline" required value="{{t.deadline if t}}"></label>
+<label>Cover<select name="cover">{% for label in ['None','Mountains','Shapes','Waves'] %}<option value="{{loop.index0}}" {{'selected' if t and t.cover==loop.index0}}>{{label}}</option>{% endfor %}</select></label></div>
+{% if manager %}
+<label>Department<select name="department"><option value="">All departments</option>
+{% for d in people.values()|map(attribute='department')|unique|sort %}<option {{'selected' if t and t.department==d}}>{{d}}</option>{% endfor %}
+{% if t and t.department and t.department not in people.values()|map(attribute='department')|list %}<option selected>{{t.department}}</option>{% endif %}
+</select></label>
+<b>Assignees</b>
+{% for u in people.values() %}<label class="person"><input type="checkbox" name="assignee" value="{{u.id}}" {{'checked' if u.id in selected}}>{{avatar(u)}} {{u.first}} {{u.last}} <small>{{u.id}} · {{u.department}}</small></label>{% endfor %}
+{% elif t %}
+<p>Assigned to {% for u in assigned[t.id] %}{{u.first}} {{u.last}}{{', ' if not loop.last}}{% else %}nobody{% endfor %}</p>
+{% if editable and uid not in selected %}<label class="person"><input type="checkbox" name="join" value="1"> Assign to me</label>{% endif %}
+{% else %}<p>Assigned to you · {{g.user.department}}</p>{% endif %}
+</fieldset>
+<footer>{% if t and manager %}<button class="danger" name="delete" value="1" formnovalidate onclick="return confirm('Delete this task?')">Delete task</button>{% endif %}
+<button type="button" class="outline" onclick="this.closest('dialog').close()">Back</button>
+{% if editable %}<button class="primary">{{'Save changes' if t else 'Create task'}}</button>{% else %}<small>Read only</small>{% endif %}</footer>
+</form></dialog>
+{% endmacro %}
+{% block body %}
+<aside>
+{{logo()}}
+<nav><a class="{{'active' if view=='mine'}}" href="/?view=mine">{{icon('list-checks')}} My tasks</a>
+<a class="{{'active' if view=='history'}}" href="/?view=history">{{icon('history')}} Activity</a></nav>
+<section class="projects"><header>Projects<button data-open="create" title="New project">{{icon('plus')}}</button></header>
+{% for project in projects %}<a class="{{'active' if p and p.id==project.id}}" href="/board/{{project.id}}"><i class="swatch a{{loop.index0%6}}"></i>{{project.name}}</a>{% endfor %}
+<button data-open="create">{{icon('plus')}} New project</button></section>
+<div class="profile">{{avatar(g.user)}}<div>{{g.user.first}} {{g.user.last}}<small>{{'Admin' if g.user.admin else g.user.department}} · {{uid}}</small></div>
+<form method="post" action="/logout">{{csrf()}}<button title="Sign out">{{icon('log-out')}}</button></form></div>
+</aside>
+<div id="shade"></div>
+<main class="page">
+<header class="top"><button id="menu" aria-label="Toggle navigation">{{icon('menu')}}</button><span>Workspace</span>{{icon('chevron-right')}}<strong>{{'Projects' if p else heading}}</strong>
+{% if p or view=='mine' %}<div class="search">{{icon('search')}}<input type="search" id="search" aria-label="Search tasks" placeholder="Search tasks or #ID"><kbd>/</kbd></div>{% endif %}</header>
+<section class="content">
+<header class="heading"><h1>{{heading}}</h1>
+{% if manager %}<button data-open="settings" title="Project settings">{{icon('settings-2')}}</button>{% endif %}
+{% if p %}<div class="team"><button data-open="members" title="Project members">{% for u in people.values()|list %}{% if loop.index<=4 %}{{avatar(u)}}{% endif %}{% endfor %}{% if people|length>4 %}+{{people|length-4}}{% endif %}</button></div>
+<button class="primary" data-open="task">{{icon('plus')}} Add task</button>
+{% elif view=='board' %}<button class="primary" data-open="create">{{icon('plus')}} New project</button>{% endif %}
+</header>
+{% if p or view=='mine' %}
+<div class="toolbar">
+<button id="board" class="tab active">{{icon('columns-3')}} Board</button><button id="list" class="tab">{{icon('list')}} List</button>
+<div class="controls"><div class="picker">{{icon('sliders-horizontal')}}<span>Filter</span><select id="filter" aria-label="Filter tasks">
+<option value="">All tasks</option><optgroup label="Deadline">{% for f in ['Overdue','Next 24 hours','Later'] %}<option>{{f}}</option>{% endfor %}</optgroup>
+<optgroup label="Priority">{% for f in priorities %}<option>{{f}}</option>{% endfor %}</optgroup></select></div>
+<div class="picker">{{icon('arrow-down-up')}}<span>Sort</span><select id="sort" aria-label="Sort tasks"><option value="priority">Priority first</option><option value="deadline">Deadline first</option></select></div></div>
+</div>
+<div class="lanes">
+{% for s in stages %}
+<section class="lane stage{{loop.index}}">
+<header><i></i>{{s}} <span class="count"></span>{% if p %}<button data-open="task" data-stage="{{s}}" title="Add to {{s}}">{{icon('plus')}}</button>{% endif %}</header>
+<div class="cards">
+{% for t in tasks if t.status==s %}
+{% set date=now.fromisoformat(t.deadline) %}
+<a class="card" data-id="{{t.id}}" data-bucket="{{bucket(t)}}" data-level="{{priorities[t.priority-1]}}" data-priority="{{t.priority}}" data-deadline="{{t.deadline}}" data-search="{{t.name}} {{t.description}} {{t.department}} #{{t.id}}" href="/board/{{t.project}}#task{{t.id}}" {% if p %}data-open="task{{t.id}}"{% endif %}>
+{% if t.cover %}<img src="/static/{{t.cover}}.svg" alt="">{% endif %}
+<div class="meta"><span class="pill pr{{t.priority}}">{{priorities[t.priority-1]}}</span><small>#{{t.id}}</small></div>
+<h3 dir="auto">{{t.name}}</h3>
+{% if not p %}<small>{{t.board}} · {{s}}</small>{% endif %}
+{% if t.description %}<p dir="auto">{{t.description}}</p>{% endif %}
+<div class="bottom"><time title="{{t.deadline}} UTC · {{bucket(t)}}" class="{{'late' if date<now and s!='Done'}}">{{icon('calendar-days')}} {{date.strftime('%b %d')}}{{date.strftime(', %Y') if date.year!=now.year}}</time>
+<div>{% for u in assigned[t.id][:3] %}{{avatar(u)}}{% endfor %}{% if assigned[t.id]|length>3 %}+{{assigned[t.id]|length-3}}{% endif %}</div></div>
+</a>
+{% endfor %}
+</div>
+{% if p %}<button class="add" data-open="task" data-stage="{{s}}">{{icon('plus')}} Add task</button>{% endif %}
+</section>
+{% endfor %}
+</div>
+<p id="empty" hidden>No matching tasks. <button id="reset">Clear filters</button></p>
+{% if not tasks and not p %}<p>Tasks assigned to you will appear here.</p>{% endif %}
+{% elif view=='history' %}
+{% for e in events %}<div class="event">{{avatar(e)}}<div><b>{{e.first}} {{e.last}}</b> · {{e.action}}<small>{{e.stamp}} UTC {{' · Project #%s'%e.project if e.project}}</small></div></div>{% endfor %}
+{% else %}<div class="welcome"><img src="/static/1.svg" alt=""><h2>Start your first project</h2><p>Create a board or share your ID <b>{{uid}}</b> with a project leader.</p><button class="primary" data-open="create">{{icon('plus')}} New project</button></div>{% endif %}
+</section></main>
+{{project_form()}}
+{% if p %}
+<dialog id="members">{{close()}}<h2>Project members</h2>{% for u in people.values() %}<div class="person">{{avatar(u)}} {{u.first}} {{u.last}} · {{u.id}}<small>{{u.department}}{{' · Lead' if u.id==p.leader}}</small></div>{% endfor %}</dialog>
+{% if manager %}{{project_form(p)}}{% endif %}
+{{task_form()}}{% for t in tasks %}{{task_form(t)}}{% endfor %}
+{% endif %}
+{% endblock %}

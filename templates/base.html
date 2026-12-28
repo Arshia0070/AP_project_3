@@ -1,0 +1,16 @@
+{% macro icon(name) -%}
+<svg class="icon" aria-hidden="true"><use href="/static/icons.svg#{{name}}"/></svg>
+{%- endmacro %}
+{% macro logo() %}
+<div class="logo"><svg width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" fill="#6048e8" rx="9"/><path fill="white" d="M7 8h13a6 6 0 0 1 0 12h-2l5 5h-7l-8-9h12a2 2 0 0 0 0-4H7z"/><path d="M7 19v6h5z" fill="#ddd7ff"/></svg>Relay</div>
+{% endmacro %}
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{session.csrf}}">{% endmacro %}
+{% macro avatar(u) %}<span class="avatar a{{u.id%6}}" title="{{u.first}} {{u.last}} · {{u.id}}">{{u.first[0]|upper}}{{u.last[0]|upper}}</span>{% endmacro %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Relay{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css"><script defer src="/static/app.js"></script></head>
+<body>
+{% for msg in get_flashed_messages() %}<div class="notice">{{msg}}<button onclick="this.parentNode.remove()" aria-label="Dismiss">{{icon('x')}}</button></div>{% endfor %}
+{% block body %}{% endblock %}
+</body></html>

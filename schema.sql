@@ -1,0 +1,26 @@
+CREATE TABLE IF NOT EXISTS users(
+ id INTEGER PRIMARY KEY CHECK(id BETWEEN 1000 AND 9999),
+ first TEXT NOT NULL, last TEXT NOT NULL, email TEXT UNIQUE COLLATE NOCASE,
+ department TEXT NOT NULL, password_hash TEXT NOT NULL, admin INTEGER DEFAULT 0, phone_hash TEXT
+);
+CREATE TABLE IF NOT EXISTS projects(
+ id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, leader INTEGER REFERENCES users
+);
+CREATE TABLE IF NOT EXISTS members(
+ project INTEGER REFERENCES projects ON DELETE CASCADE, user INTEGER REFERENCES users,
+ PRIMARY KEY(project,user)
+);
+CREATE TABLE IF NOT EXISTS tasks(
+ id INTEGER PRIMARY KEY CHECK(id BETWEEN 10 AND 99),
+ project INTEGER REFERENCES projects ON DELETE CASCADE,
+ name TEXT NOT NULL, description TEXT, department TEXT, priority INTEGER CHECK(priority BETWEEN 1 AND 3),
+ status TEXT CHECK(status IN ('To do','In progress','Review','Done')),
+ created TEXT DEFAULT CURRENT_TIMESTAMP, deadline TEXT NOT NULL, cover INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS assignments(
+ task INTEGER REFERENCES tasks ON DELETE CASCADE, user INTEGER REFERENCES users, PRIMARY KEY(task,user)
+);
+-- Preserve the audit trail even after the underlying record is deleted.
+CREATE TABLE IF NOT EXISTS history(
+ id INTEGER PRIMARY KEY, actor INTEGER REFERENCES users, project INTEGER, action TEXT, stamp TEXT DEFAULT CURRENT_TIMESTAMP
+);
